@@ -50,7 +50,7 @@ nav button:focus-visible{outline-offset:-4px}
 .bets{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
 .soft{color:var(--soft)}.good{color:var(--good)}.bad{color:var(--bad)}
 .big{font:700 26px/1 "Barlow Condensed",sans-serif}
-.act{display:grid;gap:8px;padding:16px 0 28px}.w.act{padding-inline:16px}
+.act{display:grid;gap:8px;padding:16px 0 28px}.w:is(.act,.empty){padding-inline:16px}
 .note{background:var(--panel);border-radius:10px;padding:12px 14px;margin:12px 0}
 .empty{padding:36px 0;display:grid;gap:14px;max-width:460px}
 .cols{display:grid;gap:0 40px}@media(min-width:800px){.cols{grid-template-columns:1fr 1fr}.lane{height:62px;grid-template-columns:46px minmax(0,1fr) 130px}}
