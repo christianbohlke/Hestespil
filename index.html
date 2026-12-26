@@ -23,9 +23,10 @@ button.ghost{background:none;text-decoration:underline;text-underline-offset:3px
 button:disabled{opacity:.42;cursor:default}
 :focus-visible{outline:3px solid #ffb300;outline-offset:2px}
 input[type=text],textarea{width:100%;min-height:48px;border:2px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 12px;font-size:18px}
+label.file{display:grid;place-items:center;min-height:44px;border-radius:10px;background:var(--panel);font-weight:600;cursor:pointer;position:relative}label.file input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}label.file:focus-within{outline:3px solid #ffb300;outline-offset:2px}
 .cat{margin-top:20px;font-size:20px;color:var(--soft)}
-nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);background:var(--bg)}
-nav button{background:none;border-radius:0;min-height:56px;border-top:4px solid transparent}
+nav{display:grid;grid-template-columns:repeat(4,auto);border-top:1px solid var(--line);background:var(--bg)}
+nav button{padding-inline:4px;background:none;border-radius:0;min-height:56px;border-top:4px solid transparent}
 nav button[aria-current=page]{border-color:var(--red)}
 nav button:focus-visible{outline-offset:-4px}
 .turf{background:var(--turf);color:#fff;padding:14px 0 18px}
@@ -236,6 +237,30 @@ function vSpillere(){
   return `${head('Spillere',`${D.players.length} med`)}<div class="w cols"><div class="sec"><form data-f="addplayer" style="display:grid;grid-template-columns:1fr auto;gap:8px"><input type="text" id="pn" aria-label="Navn på spiller" placeholder="Navn" maxlength="40" autocomplete="off"><button class="go">Tilføj</button></form>${D.players.map(p=>`<button class="row" data-a="editplayer" data-v="${esc(p.id)}"><span class="nm">${esc(p.name)}</span><span class="soft">Ret</span></button>`).join('')}${D.players.length?`<div class="act">${D.rounds.length?'<button class="go" data-a="tab" data-v="runde">Gå til runden</button>':'<button class="go" data-a="newround">Alle er med, åbn runde 1</button>'}</div>`:'<p class="soft" style="padding-top:12px">Skriv alle spillerne ind én gang. De er med i alle runder i spillet.</p>'}</div>
   <div class="sec"><div class="hd"><h2>Alle spil</h2><button data-a="editgame">Ret spillet</button></div>${gameList()}<p class="soft" style="padding-top:16px">Logget ind som ${esc(me.email)}. <button class="ghost" data-a="logout">Log ud</button></p></div>${access()}</div>`;
 }
+// Oversigten læser alle spil på én gang, hver gang fanen åbnes. Det valgte spil følger med løbende.
+let all=null, allErr=false, allBusy=false;
+async function loadAll(){
+  if(allBusy) return; allBusy=true; allErr=false; const who=me?.email;
+  try{const d=await B.exportGames();if(who===me?.email)all=d.games}catch{allErr=true}
+  allBusy=false; if(S.tab==='oversigt') draw();
+}
+function vOversigt(){
+  const top=t=>`<div class="turf"><div class="w top"><div><h1>Oversigt</h1><p>${t}</p></div></div></div><div class="w"><div class="sec">`, end='</div></div>';
+  if(!all&&!allErr){if(!allBusy)loadAll();return top('Alle spil')+'<p class="soft">Henter spillene …</p>'+end}
+  if(!all) return top('Alle spil')+'<p>Spillene kunne ikke hentes. Tjek forbindelsen.</p><div class="act"><button class="go" data-a="reload">Prøv igen</button></div>'+end;
+  const gs=[...D.games].reverse().map(g=>{
+    const x=g===game()?D:all.find(o=>o.id===g.id); if(!x) return null;
+    const rounds=[...x.rounds].sort(by), C=compute(rounds,x.bets), done=rounds.filter(r=>r.winner), v=Object.entries(C.net).map(([p,n])=>[p,n.paid-n.staked]), best=Math.max(0,...v.map(e=>e[1]));
+    return {g,done:done.length,over:done.length>0&&done.length===rounds.length,n:Object.keys(C.net).length,staked:done.reduce((a,r)=>a+C.res[r.id].total,0),best,who:best?v.filter(e=>e[1]===best).map(e=>x.players.find(p=>p.id===e[0])?.name||'Ukendt'):[]};
+  }).filter(Boolean), over=gs.filter(x=>x.over), live=gs.filter(x=>!x.over), c=cats().filter(k=>over.some(x=>x.g.cat===k)), none=over.filter(x=>!x.g.cat);
+  const row=x=>`<button class="row" data-a="result" data-v="${esc(x.g.id)}"><span class="nm">${esc(x.g.name)}<small>${x.g.at?new Date(x.g.at).toLocaleDateString('da-DK',{day:'numeric',month:'short',year:'numeric'})+' · ':''}${x.done} ${x.done===1?'runde':'runder'} · ${x.n} ${x.n===1?'spiller':'spillere'}</small><small>Spillet for ${kr(x.staked)}</small></span><span class="r">${x.best?`<span class="big good">+${kr(x.best)}</span><small>${esc(names(x.who))}</small>`:x.done?'<small>Ingen i plus</small>':''}</span></button>`;
+  let h=top(`${over.length} ${over.length===1?'gennemført':'gennemførte'} spil${over.length?`, spillet for ${kr(over.reduce((a,x)=>a+x.staked,0))} i alt`:''}`);
+  if(allErr) h+='<p class="note">Oversigten kunne ikke opdateres og kan være forældet. <button class="ghost" data-a="reload">Prøv igen</button></p>';
+  h+=over.length?'<p class="soft">Til højre står den, der vandt mest. Tryk på et spil for at se hele stillingen.</p>':'<p class="soft">Et spil kommer med her, når alle dets runder er afgjort.</p>';
+  h+=c.length?c.map(k=>`<h2 class="cat">${esc(k)}</h2>${over.filter(x=>x.g.cat===k).map(row).join('')}`).join('')+(none.length?`<h2 class="cat">Uden kategori</h2>${none.map(row).join('')}`:''):over.map(row).join('');
+  if(live.length) h+=`<h2 style="margin-top:28px">Ikke færdige</h2>${live.map(row).join('')}`;
+  return h+end;
+}
 // Resultaterne som fil til Excel eller Google Sheets, med dansk komma og semikolon.
 function csv(){
   const cell=c=>{let t=typeof c==='number'?String(c).replace('.',','):String(c?.b??c);if(typeof c!=='number'&&/^[=+\-@\t]/.test(t))t="'"+t;return /[;"\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t};
@@ -246,10 +271,21 @@ const head=(t,sub)=>`<div class="turf"><div class="w top"><div><h1>${t}</h1><p>$
 const mails=t=>[...new Set((t.match(/[^\s,;:<>"'()\/]+@[^\s,;:<>"'()\/]+\.[^\s,;:<>"'()\/]+/g)||[]).map(m=>m.toLowerCase().replace(/\.+$/,'')))];
 const badMails=t=>t.split(/[\s,;]+/).filter(x=>x.includes('@')&&!mails(x).length);
 const ROLE={owner:'Ejer',edit:'Kan taste',view:'Kan se'};
+let saving=false, folder='';
+function last(){
+  let t=0;try{t=+localStorage.getItem('backup')}catch{}
+  return t?`Sidste backup fra denne telefon: ${new Date(t).toLocaleDateString('da-DK',{day:'numeric',month:'long',year:'numeric'})}.`:'Der er ikke taget backup fra denne telefon endnu.';
+}
+async function backupFile(){
+  const d=await B.exportGames(), t=new Date(), p=n=>String(n).padStart(2,'0');
+  return {n:d.games.length,text:JSON.stringify(d,null,1),name:`hestespil-backup-${t.getFullYear()}-${p(t.getMonth()+1)}-${p(t.getDate())}-${p(t.getHours())}${p(t.getMinutes())}.spil.json`};
+}
+function done(t){try{localStorage.setItem('backup',Date.now())}catch{}draw();toast(t)}
+function save(name,type,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 function access(){
   if(me.role!=='owner') return '';
   const rq=Q?.length?`<div class="sec"><h2>Vil gerne være med</h2>${Q.map(q=>`<button class="row" data-a="req" data-v="${esc(q.id)}"><span class="nm">${esc(q.name||q.id)}<small>${esc(q.id)}</small></span><span class="soft">Svar</span></button>`).join('')}${Q.length>1?`<div class="act"><button data-a="reqall">Lad alle ${Q.length} følge med</button></div>`:''}</div>`:'';
-  return rq+`<div class="sec"><div class="hd"><h2>Adgang</h2><button data-a="link">Kopiér link</button></div>${(M||[]).map(m=>m.role==='owner'?`<div class="row"><span class="nm">${esc(m.id)}</span><span class="soft">Ejer</span></div>`:`<button class="row" data-a="member" data-v="${esc(m.id)}"><span class="nm">${esc(m.id)}</span><span class="soft">${ROLE[m.role]||'Kan se'}</span></button>`).join('')}<div class="act"><button class="go" data-a="invite">Invitér flere</button></div></div>`;
+  return rq+`<div class="sec"><div class="hd"><h2>Adgang</h2><button data-a="link">Kopiér link</button></div>${(M||[]).map(m=>m.role==='owner'?`<div class="row"><span class="nm">${esc(m.id)}</span><span class="soft">Ejer</span></div>`:`<button class="row" data-a="member" data-v="${esc(m.id)}"><span class="nm">${esc(m.id)}</span><span class="soft">${ROLE[m.role]||'Kan se'}</span></button>`).join('')}<div class="act"><button class="go" data-a="invite">Invitér flere</button></div></div><div class="sec"><h2>Backup</h2><p class="soft">${last()}</p><div class="act"><button class="go" data-a="drive" ${saving?'disabled':''}>${saving?'Gemmer …':'Gem alle spil i Google Drev'}</button>${folder?`<a href="${esc(folder)}" target="_blank" rel="noopener" style="padding:8px 0">Åbn mappen i Google Drev</a>`:''}<button data-a="backup">Hent som fil</button><label class="file">Gendan fra backup<input type="file" id="imp" accept=".json,application/json"></label></div></div>`;
 }
 let shown='';
 function draw(){
@@ -260,14 +296,14 @@ function draw(){
   else if(err) h=`<div class="w empty"><h1>Hestespil</h1><p>${esc(err)}</p></div>`;
   else if(D.games&&!g) h=`<div class="turf"><div class="w"><div class="top"><h1>Hestespil</h1></div>${lanes(null,{horse:{},pot:0})}</div></div><div class="w act"><button class="go" data-a="newgame">Start et spil</button>${me.role!=='view'?'<label class="soft">Har du en fil med tidligere spil?<input type="file" id="imp" accept=".json,application/json" style="display:block;margin-top:8px"></label>':'<p class="soft">Der er ikke startet et spil endnu.</p>'}</div>`;
   else if(!g||!D.players||!D.rounds||!D.bets) h='<div class="w empty"><h1>Hestespil</h1><p>Henter spillet …</p></div>';
-  else h={runde:vRunde,stilling:vStilling,spillere:vSpillere}[S.tab]();
+  else h={runde:vRunde,stilling:vStilling,spillere:vSpillere,oversigt:vOversigt}[S.tab]();
   if(h!==shown){
     const f=$('pn'), v=f?.value, foc=f&&document.activeElement===f, rs=m.querySelector('.rs')?.scrollLeft;
     m.innerHTML=shown=h;
     if($('pn')){if(v)$('pn').value=v;if(foc)$('pn').focus()}
     const n=m.querySelector('.rs');if(n){n.scrollLeft=rs??0;const a=n.querySelector('[aria-pressed=true]');if(a&&(a.offsetLeft+a.offsetWidth>n.offsetLeft+n.scrollLeft+n.clientWidth||a.offsetLeft-n.offsetLeft<n.scrollLeft))n.scrollLeft=a.offsetLeft-n.offsetLeft}
   }
-  $('nav').innerHTML=[['runde','Runde'],['stilling','Stilling'],['spillere',Q?.length?`Spillere (${Q.length})`:'Spillere']].map(([k,t])=>`<button data-a="tab" data-v="${k}" ${S.tab===k?'aria-current="page"':''}>${t}</button>`).join('');
+  $('nav').innerHTML=[['runde','Runde'],['stilling','Stilling'],['spillere',Q?.length?`Spillere (${Q.length})`:'Spillere'],['oversigt','Oversigt']].map(([k,t])=>`<button data-a="tab" data-v="${k}" ${S.tab===k?'aria-current="page"':''}>${t}</button>`).join('');
   if(S.sheet&&!$('dlg').open&&D.games&&(D.bets||S.sheet.t==='game')) sheet();
 }
 
@@ -312,6 +348,10 @@ function sheet(){
   }
   if(s.t==='player') h=`<h2>Ret spiller</h2><label>Navn<input type="text" id="nm" value="${esc(s.name)}" maxlength="40" autocomplete="off"></label><p id="hint" class="bad"></p>${foot('Gem')}<button type="button" class="ghost bad" data-a="delplayer">Fjern spilleren</button>`;
   if(s.t==='game') h=`<h2>Nyt spil</h2><label>Navn<input type="text" id="nm" value="${esc(s.name)}" maxlength="60" autocomplete="off"></label>${catField(s)}${D.players?.length?`<div class="two"><button type="button" data-a="who" data-v="" aria-pressed="${!s.copy}">Nye spillere</button><button type="button" data-a="who" data-v="1" aria-pressed="${!!s.copy}">Samme ${D.players.length} spillere</button></div><p class="soft">Det gamle spil bliver gemt og kan åbnes under Spillere.</p>`:''}<p id="hint" class="bad"></p>${foot('Start')}`;
+  if(s.t==='rest'){
+    const has=g=>D.games.some(o=>o.id===g.id), old=s.d.games.filter(has), nw=s.d.games.filter(g=>!has(g)), names=a=>a.map(g=>esc(g.name)).join(', ');
+    h=`<h2>Gendan fra backup?</h2>${s.d.saved?`<p>Backuppen er fra ${esc(new Date(s.d.saved).toLocaleString('da-DK',{dateStyle:'long',timeStyle:'short'}))}.</p>`:''}${old.length?`<p><b>Bliver erstattet:</b> ${names(old)}. Det, der er ændret siden backuppen, går tabt.</p>`:''}${nw.length?`<p><b>Bliver tilføjet:</b> ${names(nw)}.</p>`:''}<p class="soft">Andre spil bliver ikke ændret.</p>${foot('Gendan')}`;
+  }
   if(s.t==='gedit') h=`<h2>Ret spillet</h2><label>Navn<input type="text" id="nm" value="${esc(s.name)}" maxlength="60" autocomplete="off"></label>${catField(s)}<p id="hint" class="bad"></p>${foot('Gem')}`;
   if(s.t==='inv') h=`<h2>Invitér</h2><label>Google-mails<textarea id="inv" rows="6" placeholder="Én pr. linje eller adskilt med komma" autocapitalize="off" autocorrect="off" spellcheck="false">${esc(s.txt)}</textarea></label><div class="two"><button type="button" data-a="invrole" data-v="view" aria-pressed="${s.role==='view'}">Kan se</button><button type="button" data-a="invrole" data-v="edit" aria-pressed="${s.role==='edit'}">Kan taste</button></div><p id="hint" class="soft"></p>${foot('Giv adgang')}`;
   if(s.t==='req') h=`<h2 style="overflow-wrap:anywhere">${esc(s.name||s.id)}</h2><p class="soft" style="overflow-wrap:anywhere">${esc(s.id)}</p><div class="two"><button type="button" data-a="invrole" data-v="view" aria-pressed="${s.role==='view'}">Kan se</button><button type="button" data-a="invrole" data-v="edit" aria-pressed="${s.role==='edit'}">Kan taste</button></div>${foot('Godkend')}<button type="button" class="ghost bad" data-a="reject">Afvis</button>`;
@@ -325,7 +365,9 @@ function freeName(){const b='Hestespil '+new Date().getFullYear(),u=new Set((D.g
 const A={
   editgame(){const g=game();open_({t:'gedit',gid:g.id,name:g.name,cat:g.cat||''})}, cat(v){S.sheet.cat=v;sheet()},
   who(v){S.sheet.copy=!!v;sheet()},
-  tab(v){S.tab=v;draw();$('main').scrollTop=0}, round(v){S.rid=v;draw()}, close:close_,
+  tab(v){S.tab=v;if(v==='oversigt')loadAll();draw();$('main').scrollTop=0}, round(v){S.rid=v;draw()}, close:close_,
+  reload(){loadAll();draw()},
+  result(v){S.gid=v;S.rid=null;S.tab='stilling';follow();draw();$('main').scrollTop=0},
   game(v){S.gid=v;S.rid=null;S.tab='runde';follow();draw()},
   newgame(){open_({t:'game',name:freeName(),cat:game()?.cat||'',copy:false})},
   newround(){const c=D.rounds.at(-1);open_({t:'round',on:!c||!!c.cap,cap:inp(D.rounds.findLast(r=>r.cap)?.cap||2000)})},
@@ -336,7 +378,20 @@ const A={
   max(k){const r=D.rounds.find(q=>q.id===S.sheet.rid);let o=0;for(const j in S.sheet.h)if(j!==k)o+=parseKr(S.sheet.h[j])||0;S.sheet.h[k]=inp(Math.max(0,r.cap-o));sheet()},
   cap(v){S.sheet.on=!!v;sheet()}, capn(v){S.sheet.cap=v;sheet()},
   odds(){write(()=>col('rounds').doc(cur().id).update({odds:true})).then(ok=>{if(ok)$('main').scrollTop=0})},
-  csv(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv()],{type:'text/csv;charset=utf-8'}));a.download=game().name.replace(/[^\wæøåÆØÅ ()-]/g,'')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)},
+  csv(){save(game().name.replace(/[^\wæøåÆØÅ ()-]/g,'')+'.csv','text/csv;charset=utf-8',csv())},
+  async backup(){
+    toast('Henter backup …');
+    try{const b=await backupFile();save(b.name,'application/json',b.text);done(`Backup med ${b.n} spil er hentet`)}
+    catch{toast('Backup blev ikke hentet. Tjek forbindelsen, og prøv igen.')}
+  },
+  async drive(){
+    if(saving) return;
+    // Google-vinduet skal åbnes direkte fra trykket, ellers blokerer Safari det.
+    try{await B.driveLogin()}catch(e){if(!/popup-closed|cancelled-popup/.test(e.code))toast(e.code==='auth/popup-blocked'?'Browseren blokerede Google-vinduet. Tillad pop op-vinduer, og prøv igen.':e.code==='auth/user-mismatch'?'Vælg den samme Google-konto, som du er logget ind med.':'Google gav ikke adgang. Prøv igen.');return}
+    saving=true;draw();
+    try{const b=await backupFile();folder=await B.saveToDrive(b.name,b.text);saving=false;done(`${b.n} spil er gemt i Google Drev`)}
+    catch(e){saving=false;draw();toast(e.code==='drive-off'?'Google Drive API er ikke slået til i projektet endnu.':e.code==='drive-denied'?'Appen fik ikke lov til at gemme i Drev. Prøv igen, og sæt flueben ved Google Drev.':'Backup blev ikke gemt i Drev. Prøv igen.')}
+  },
   login(){B.login().catch(e=>{if(!/popup-closed|cancelled-popup/.test(e.code))toast(e.code==='auth/popup-blocked'?'Browseren blokerede login-vinduet. Tillad pop op-vinduer, og prøv igen.':'Login lykkedes ikke. Prøv igen.')})},
   logout(){B.logout()},
   ask(){B.askAccess(me.email,me.name).catch(e=>toast(e.code==='permission-denied'?'Anmodningen blev afvist af databasen. Ejeren skal udgive de nye regler.':'Anmodningen blev ikke sendt. Prøv igen.'))},
@@ -356,6 +411,8 @@ const A={
 const taken=(n,id)=>D.players.some(p=>p.id!==id&&p.name.toLowerCase()===n.toLowerCase());
 async function submit(next){
   const s=S.sheet;
+  // Et langsomt svar må ikke lukke en dialog, der er åbnet imens.
+  const close_=()=>{if(S.sheet===s){S.sheet=null;$('dlg').close()}};
   if(s.t==='bet'){
     const c=check(); if(!c.ok) return; const ref=col('bets').doc(s.rid+'_'+s.pid), n=next&&nextP();
     const had=D.bets.some(b=>b.id===ref.id);
@@ -370,6 +427,7 @@ async function submit(next){
   }
   if(s.t==='win'&&s.w.length&&await write(()=>col('rounds').doc(s.rid).update({winner:s.w[0],winners:s.w,none:s.none}))){close_();$('main').scrollTop=0}
   if(s.t==='player'){const n=s.name.trim();if(!n)return say('Skriv et navn.');if(taken(n,s.pid))return say('Der er allerede en med det navn.');if(await write(()=>col('players').doc(s.pid).update({name:n}))){close_()}}
+  if(s.t==='rest'&&!busy){busy=true;const ok=await restore(s.d);busy=false;if(ok)close_()}
   if(s.t==='gedit'){const n=s.name.trim();if(!n)return say('Skriv et navn.');if(await write(()=>db.doc('games/'+s.gid).update({name:n,cat:catOf(s.cat)})))close_()}
   if(s.t==='game'){
     const n=s.name.trim(); if(!n) return say('Skriv et navn.');
@@ -393,13 +451,20 @@ addEventListener('submit',async e=>{
 });
 $('dlg').addEventListener('close',()=>{S.sheet=null});
 
+async function restore(file){
+  try{await B.importGames(file);toast('Spillene er hentet ind');return true}
+  catch{toast('Spillene blev ikke hentet helt ind. Tjek forbindelsen, og prøv igen.');return false}
+}
 addEventListener('change',async e=>{
   if(e.target.id!=='imp'||!e.target.files[0]) return;
-  try{await B.importGames(JSON.parse(await e.target.files[0].text()));toast('Spillene er hentet ind')}catch(x){toast(x.message==='format'||x instanceof SyntaxError?'Filen kan ikke læses som spildata.':'Spillene blev ikke hentet ind. Prøv igen.')}
+  let d;try{d=JSON.parse(await e.target.files[0].text())}catch{}
+  e.target.value='';
+  if(!B.validBackup(d)) return toast('Filen kan ikke læses som en backup.');
+  D.games.length?open_({t:'rest',d}):restore(d);
 });
 let off=null;
 function user(u){
-  off?.(); off=null; offM.forEach(f=>f()); offM=[]; M=Q=null; subs.forEach(f=>f()); subs=[]; subGid=null; clearTimeout(slow);
+  folder=''; all=null; allErr=false; off?.(); off=null; offM.forEach(f=>f()); offM=[]; M=Q=null; subs.forEach(f=>f()); subs=[]; subGid=null; clearTimeout(slow);
   D={games:null,players:null,rounds:null,bets:null}; err=''; if(S.sheet)close_();
   me=u||false; document.body.classList.toggle('ro',me.role==='view'); draw();
   if(me&&!me.role) offM=[B.watchAsked(me.email,v=>{me.asked=v;draw()})];
@@ -407,7 +472,7 @@ function user(u){
   if(me.role==='owner') offM=[B.watchMembers(l=>{M=l;draw()},()=>{}),B.watchRequests(l=>{Q=l;draw()})];
   wait(); off=db.collection('games').onSnapshot(s=>{got(s);D.games=list(s);if(D.games.length||!s.metadata.fromCache){follow();draw()}else D.games=null},fail);
 }
-import('./backend.js?v=2').then(b=>{
+import('./backend.js?v=3').then(b=>{
   B=b; db=b.db;
   if(!b.configured){err='Appen mangler oplysninger om Firebase. Udfyld firebase-config.js.';return draw()}
   b.lateError(()=>toast('En ændring blev afvist af databasen. Tjek runden.')); b.watchUser(user);

@@ -1,6 +1,6 @@
 // Forbindelsen til Firebase: login, adgang og database.
 // Tallet efter ?v= skal ændres, når filen ændres. Ellers kan en telefon blande gamle og nye filer.
-import * as fb from './vendor/firebase.js?v=2';
+import * as fb from './vendor/firebase.js?v=3';
 import config from './firebase-config.js?v=2';
 
 const local = location.hostname === 'localhost' && new URLSearchParams(location.search).has('emulator');
@@ -96,14 +96,64 @@ export function approve(emails, role) {
 export const reject = email => settle(fb.deleteDoc(fb.doc(store, 'requests', email)));
 export const removeMember = email => settle(fb.deleteDoc(fb.doc(store, 'members', email)));
 
-// Flytter spil fra en fil (se README). Id'erne bevares, så det er ufarligt at gentage.
+// Backup: alle spil i én fil. Hentes fra serveren, så den ikke kan være forældet.
+const KINDS = ['players', 'rounds', 'bets'];
+const rows = async path => (await fb.getDocsFromServer(fb.collection(store, path))).docs.map(d => ({ ...d.data(), id: d.id }));
+export async function exportGames() {
+  const games = await rows('games');
+  await Promise.all(games.flatMap(g => KINDS.map(async k => { g[k] = await rows(`games/${g.id}/${k}`); })));
+  return { app: 'hestespil', saved: new Date().toISOString(), games };
+}
+// Google Drev. Rettigheden drive.file giver kun appen adgang til filer, den selv har lavet.
+let token = null;
+export async function driveLogin() {
+  if (token && token.until > Date.now() && token.uid === auth.currentUser.uid) return;
+  if (local) { token = { value: 'test', uid: auth.currentUser.uid, until: Infinity }; return; }
+  const p = new fb.GoogleAuthProvider();
+  p.addScope('https://www.googleapis.com/auth/drive.file');
+  p.setCustomParameters({ login_hint: auth.currentUser.email });
+  const cred = fb.GoogleAuthProvider.credentialFromResult(await fb.reauthenticateWithPopup(auth.currentUser, p));
+  token = { value: cred.accessToken, uid: auth.currentUser.uid, until: Date.now() + 50 * 60000 };
+}
+async function drive(url, options = {}) {
+  const r = await fetch('https://www.googleapis.com/' + url, { ...options, headers: { ...options.headers, Authorization: 'Bearer ' + token.value } });
+  if (r.ok) return r.json();
+  const text = await r.text();
+  if (r.status === 401 || r.status === 403) token = null;
+  throw { code: /accessNotConfigured|SERVICE_DISABLED/.test(text) ? 'drive-off' : r.status === 401 || /insufficient/i.test(text) ? 'drive-denied' : 'drive-' + r.status };
+}
+// Mappen genkendes på et skjult mærke, så man frit kan flytte og omdøbe den i Drev.
+export async function saveToDrive(name, text) {
+  const q = encodeURIComponent("appProperties has { key='hestespil' and value='backup' } and mimeType='application/vnd.google-apps.folder' and trashed=false");
+  const json = { 'Content-Type': 'application/json' };
+  const folder = (await drive(`drive/v3/files?q=${q}&fields=files(id)`)).files[0]
+    || await drive('drive/v3/files?fields=id', { method: 'POST', headers: json, body: JSON.stringify({ name: 'Hestespil backup', mimeType: 'application/vnd.google-apps.folder', appProperties: { hestespil: 'backup' } }) });
+  const edge = 'hestespil' + Math.random().toString(36).slice(2);
+  const body = `--${edge}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [folder.id] })}\r\n--${edge}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${text}\r\n--${edge}--`;
+  await drive('upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + edge }, body });
+  return 'https://drive.google.com/drive/folders/' + encodeURIComponent(folder.id);
+}
+export function validBackup(file) {
+  const id = o => o && typeof o.id === 'string' && /^[^/]+$/.test(o.id);
+  return Array.isArray(file?.games) && file.games.length > 0
+    && file.games.every(g => id(g) && typeof g.name === 'string' && KINDS.every(k => Array.isArray(g[k]) && g[k].every(id)));
+}
+// Hvert spil i filen bliver præcis som i filen. Spil, der ikke er med i filen, bliver ikke rørt.
 export async function importGames(file) {
-  if (!Array.isArray(file?.games) || !file.games.length) throw new Error('format');
-  const b = fb.writeBatch(store);
+  const ops = [], extra = [];
   for (const { id, players, rounds, bets, ...game } of file.games) {
-    b.set(fb.doc(store, 'games', id), game);
-    for (const [name, docs] of Object.entries({ players, rounds, bets }))
-      for (const { id: d, ...data } of docs) b.set(fb.doc(store, 'games', id, name, d), data);
+    ops.push([['games', id], game]);
+    for (const [k, docs] of Object.entries({ players, rounds, bets })) {
+      const keep = new Set(docs.map(d => d.id));
+      for (const { id: d, ...data } of docs) ops.push([['games', id, k, d], data]);
+      for (const old of await rows(`games/${id}/${k}`)) if (!keep.has(old.id)) extra.push([['games', id, k, old.id]]);
+    }
   }
-  await b.commit();
+  // Det nye skrives, før det overflødige slettes. Går noget galt undervejs, kan man bare gendanne igen.
+  const all = [...ops, ...extra];
+  for (let n = 0; n < all.length; n += 400) {
+    const b = fb.writeBatch(store);
+    for (const [path, data] of all.slice(n, n + 400)) data ? b.set(fb.doc(store, ...path), data) : b.delete(fb.doc(store, ...path));
+    await b.commit();
+  }
 }
