@@ -10,7 +10,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0e1712);--ink:light-dark(#14201a,#f1f5f0);--soft:light-dark(#53615a,#a9b8af);--line:light-dark(#d9dfda,#2a3a31);--panel:light-dark(#f1f4ef,#18251d);--turf:light-dark(#1d6b3f,#14502f);--turf2:light-dark(#237747,#185a36);--red:light-dark(#c8202c,#d93640);--win:light-dark(#ffe27a,#6b5510);--bad:light-dark(#b3141f,#ff8d8d);--good:light-dark(#17663a,#7fdca2)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html{height:100%}body{height:100dvh}body.ro :is([data-a=newgame],[data-a=newround],[data-a=editround],[data-a=winner],[data-a=odds],[data-a=reopen],[data-a=delround],form[data-f=addplayer]){display:none!important}body.ro :is([data-a=bet],[data-a=editplayer]){pointer-events:none}body.ro :is([data-a=bet],[data-a=editplayer])>.soft{visibility:hidden}a{color:inherit;font-weight:600}
+html{height:100%}body{height:100dvh}body.ro :is([data-a=newgame],[data-a=editgame],[data-a=newround],[data-a=editround],[data-a=winner],[data-a=odds],[data-a=reopen],[data-a=delround],form[data-f=addplayer]){display:none!important}body.ro :is([data-a=bet],[data-a=editplayer]){pointer-events:none}body.ro :is([data-a=bet],[data-a=editplayer])>.soft{visibility:hidden}a{color:inherit;font-weight:600}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 Barlow,system-ui,sans-serif;display:grid;grid-template-rows:minmax(0,1fr) auto}
 h1,h2,h3,.num{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0}
 h2{font-size:27px}h3{font-size:22px}p{margin:0}
@@ -23,6 +23,7 @@ button.ghost{background:none;text-decoration:underline;text-underline-offset:3px
 button:disabled{opacity:.42;cursor:default}
 :focus-visible{outline:3px solid #ffb300;outline-offset:2px}
 input[type=text],textarea{width:100%;min-height:48px;border:2px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 12px;font-size:18px}
+.cat{margin-top:20px;font-size:20px;color:var(--soft)}
 nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);background:var(--bg)}
 nav button{background:none;border-radius:0;min-height:56px;border-top:4px solid transparent}
 nav button[aria-current=page]{border-color:var(--red)}
@@ -60,7 +61,7 @@ dialog form{display:grid;gap:14px}
 .hs{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 .hs button{padding:0;min-height:56px;display:grid;place-items:center;border:3px solid transparent}.hs button[aria-pressed=true]{border-color:var(--red)}
 .amt{display:grid;grid-template-columns:36px minmax(0,1fr);gap:8px;align-items:center}
-.q{display:flex;gap:6px;flex-wrap:wrap;grid-column:2}.q button{flex:1 0 auto;padding:6px 9px;white-space:nowrap}
+.q{display:flex;gap:6px;flex-wrap:wrap}.amt .q{grid-column:2}.q button{flex:1 0 auto;padding:6px 9px;white-space:nowrap}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .two button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 #toast{position:fixed;left:16px;right:16px;bottom:74px;margin:auto;max-width:440px;background:var(--ink);color:var(--bg);border-radius:10px;padding:12px 16px;font-weight:600}
@@ -221,9 +222,19 @@ function vStilling(){
   else{const t=settle(C.net);h+=t.length?t.map(t=>`<div class="row"><span class="nm">${esc(pname(t.from))} betaler ${esc(pname(t.to))}</span><span class="r big">${kr(t.v)}</span></div>`).join(''):'<p class="note">Alle går i nul.</p>'}
   return h+'<div class="act"><button data-a="csv">Hent resultater til Excel</button></div></div></div>';
 }
+// Kategorier er bare et navn på spillet (cat). Den med det nyeste spil står øverst, spil uden kategori nederst.
+const cats=()=>[...new Set([...D.games].reverse().map(g=>g.cat).filter(Boolean))];
+function gameList(){
+  const row=g=>`<button class="row" data-a="game" data-v="${esc(g.id)}"><span class="nm">${esc(g.name)}</span><span class="soft">${g===game()?'Vises nu':'Åbn'}</span></button>`, all=[...D.games].reverse(), c=cats(), none=all.filter(g=>!g.cat);
+  if(!c.length) return all.map(row).join('');
+  return c.map(k=>`<h3 class="cat">${esc(k)}</h3>${all.filter(g=>g.cat===k).map(row).join('')}`).join('')+(none.length?`<h3 class="cat">Uden kategori</h3>${none.map(row).join('')}`:'');
+}
+// Skriver man en kendt kategori med andre store bogstaver, bruges den, der findes.
+const catOf=t=>{t=t.trim().replace(/\s+/g,' ');return cats().find(c=>c.toLowerCase()===t.toLowerCase())||t};
+const catField=s=>`<label>Kategori<input type="text" id="cat" value="${esc(s.cat)}" maxlength="40" placeholder="Fx familien eller arbejdet" autocomplete="off"></label>${cats().length?`<div class="q">${cats().map(c=>`<button type="button" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`:''}`;
 function vSpillere(){
   return `${head('Spillere',`${D.players.length} med`)}<div class="w cols"><div class="sec"><form data-f="addplayer" style="display:grid;grid-template-columns:1fr auto;gap:8px"><input type="text" id="pn" aria-label="Navn på spiller" placeholder="Navn" maxlength="40" autocomplete="off"><button class="go">Tilføj</button></form>${D.players.map(p=>`<button class="row" data-a="editplayer" data-v="${esc(p.id)}"><span class="nm">${esc(p.name)}</span><span class="soft">Ret</span></button>`).join('')}${D.players.length?`<div class="act">${D.rounds.length?'<button class="go" data-a="tab" data-v="runde">Gå til runden</button>':'<button class="go" data-a="newround">Alle er med, åbn runde 1</button>'}</div>`:'<p class="soft" style="padding-top:12px">Skriv alle spillerne ind én gang. De er med i alle runder i spillet.</p>'}</div>
-  <div class="sec"><h2>Alle spil</h2>${[...D.games].reverse().map(g=>`<button class="row" data-a="game" data-v="${esc(g.id)}"><span class="nm">${esc(g.name)}</span><span class="soft">${g===game()?'Vises nu':'Åbn'}</span></button>`).join('')}<p class="soft" style="padding-top:16px">Logget ind som ${esc(me.email)}. <button class="ghost" data-a="logout">Log ud</button></p></div>${access()}</div>`;
+  <div class="sec"><div class="hd"><h2>Alle spil</h2><button data-a="editgame">Ret spillet</button></div>${gameList()}<p class="soft" style="padding-top:16px">Logget ind som ${esc(me.email)}. <button class="ghost" data-a="logout">Log ud</button></p></div>${access()}</div>`;
 }
 // Resultaterne som fil til Excel eller Google Sheets, med dansk komma og semikolon.
 function csv(){
@@ -300,7 +311,8 @@ function sheet(){
     h+=foot(w.length?`Hest ${names(w)} vandt`:'Vælg hest',w.length?'':'disabled');
   }
   if(s.t==='player') h=`<h2>Ret spiller</h2><label>Navn<input type="text" id="nm" value="${esc(s.name)}" maxlength="40" autocomplete="off"></label><p id="hint" class="bad"></p>${foot('Gem')}<button type="button" class="ghost bad" data-a="delplayer">Fjern spilleren</button>`;
-  if(s.t==='game') h=`<h2>Nyt spil</h2><label>Navn<input type="text" id="nm" value="${esc(s.name)}" maxlength="60" autocomplete="off"></label>${D.players?.length?`<div class="two"><button type="button" data-a="who" data-v="" aria-pressed="${!s.copy}">Nye spillere</button><button type="button" data-a="who" data-v="1" aria-pressed="${!!s.copy}">Samme ${D.players.length} spillere</button></div><p class="soft">Det gamle spil bliver gemt og kan åbnes under Spillere.</p>`:''}<p id="hint" class="bad"></p>${foot('Start')}`;
+  if(s.t==='game') h=`<h2>Nyt spil</h2><label>Navn<input type="text" id="nm" value="${esc(s.name)}" maxlength="60" autocomplete="off"></label>${catField(s)}${D.players?.length?`<div class="two"><button type="button" data-a="who" data-v="" aria-pressed="${!s.copy}">Nye spillere</button><button type="button" data-a="who" data-v="1" aria-pressed="${!!s.copy}">Samme ${D.players.length} spillere</button></div><p class="soft">Det gamle spil bliver gemt og kan åbnes under Spillere.</p>`:''}<p id="hint" class="bad"></p>${foot('Start')}`;
+  if(s.t==='gedit') h=`<h2>Ret spillet</h2><label>Navn<input type="text" id="nm" value="${esc(s.name)}" maxlength="60" autocomplete="off"></label>${catField(s)}<p id="hint" class="bad"></p>${foot('Gem')}`;
   if(s.t==='inv') h=`<h2>Invitér</h2><label>Google-mails<textarea id="inv" rows="6" placeholder="Én pr. linje eller adskilt med komma" autocapitalize="off" autocorrect="off" spellcheck="false">${esc(s.txt)}</textarea></label><div class="two"><button type="button" data-a="invrole" data-v="view" aria-pressed="${s.role==='view'}">Kan se</button><button type="button" data-a="invrole" data-v="edit" aria-pressed="${s.role==='edit'}">Kan taste</button></div><p id="hint" class="soft"></p>${foot('Giv adgang')}`;
   if(s.t==='req') h=`<h2 style="overflow-wrap:anywhere">${esc(s.name||s.id)}</h2><p class="soft" style="overflow-wrap:anywhere">${esc(s.id)}</p><div class="two"><button type="button" data-a="invrole" data-v="view" aria-pressed="${s.role==='view'}">Kan se</button><button type="button" data-a="invrole" data-v="edit" aria-pressed="${s.role==='edit'}">Kan taste</button></div>${foot('Godkend')}<button type="button" class="ghost bad" data-a="reject">Afvis</button>`;
   if(s.t==='mem') h=`<h2 style="overflow-wrap:anywhere">${esc(s.id)}</h2><div class="two"><button type="button" data-a="invrole" data-v="view" aria-pressed="${s.role==='view'}">Kan se</button><button type="button" data-a="invrole" data-v="edit" aria-pressed="${s.role==='edit'}">Kan taste</button></div>${foot('Gem')}<button type="button" class="ghost bad" data-a="kick">Fjern adgangen</button>`;
@@ -311,10 +323,11 @@ const open_=s=>{S.sheet=s;sheet()}, close_=()=>{S.sheet=null;$('dlg').close()}, 
 
 function freeName(){const b='Hestespil '+new Date().getFullYear(),u=new Set((D.games||[]).map(g=>g.name));let n=b,i=2;while(u.has(n))n=`${b} (${i++})`;return n}
 const A={
+  editgame(){const g=game();open_({t:'gedit',gid:g.id,name:g.name,cat:g.cat||''})}, cat(v){S.sheet.cat=v;sheet()},
   who(v){S.sheet.copy=!!v;sheet()},
   tab(v){S.tab=v;draw();$('main').scrollTop=0}, round(v){S.rid=v;draw()}, close:close_,
   game(v){S.gid=v;S.rid=null;S.tab='runde';follow();draw()},
-  newgame(){open_({t:'game',name:freeName(),copy:false})},
+  newgame(){open_({t:'game',name:freeName(),cat:game()?.cat||'',copy:false})},
   newround(){const c=D.rounds.at(-1);open_({t:'round',on:!c||!!c.cap,cap:inp(D.rounds.findLast(r=>r.cap)?.cap||2000)})},
   editround(){const r=cur();open_({t:'round',rid:r.id,on:!!r.cap,cap:inp(r.cap||2000)})},
   bet(v){const r=cur(),b=betOf(r,v),h={};for(const k in b?.h)h[k]=inp(b.h[k]);open_({t:'bet',rid:r.id,pid:v,h})},
@@ -357,10 +370,11 @@ async function submit(next){
   }
   if(s.t==='win'&&s.w.length&&await write(()=>col('rounds').doc(s.rid).update({winner:s.w[0],winners:s.w,none:s.none}))){close_();$('main').scrollTop=0}
   if(s.t==='player'){const n=s.name.trim();if(!n)return say('Skriv et navn.');if(taken(n,s.pid))return say('Der er allerede en med det navn.');if(await write(()=>col('players').doc(s.pid).update({name:n}))){close_()}}
+  if(s.t==='gedit'){const n=s.name.trim();if(!n)return say('Skriv et navn.');if(await write(()=>db.doc('games/'+s.gid).update({name:n,cat:catOf(s.cat)})))close_()}
   if(s.t==='game'){
     const n=s.name.trim(); if(!n) return say('Skriv et navn.');
     const ref=db.collection('games').doc(), ps=s.copy&&D.players||[];
-    if(await write(async()=>{for(const [i,p] of ps.entries())await db.doc(`games/${ref.id}/players/${p.id}`).set({name:p.name,at:Date.now()+i});await ref.set({name:n,at:Date.now()})})){S.gid=ref.id;S.rid=null;S.tab=ps.length?'runde':'spillere';close_();follow();draw();$('main').scrollTop=0}
+    if(await write(async()=>{for(const [i,p] of ps.entries())await db.doc(`games/${ref.id}/players/${p.id}`).set({name:p.name,at:Date.now()+i});await ref.set({name:n,cat:catOf(s.cat),at:Date.now()})})){S.gid=ref.id;S.rid=null;S.tab=ps.length?'runde':'spillere';close_();follow();draw();$('main').scrollTop=0}
   }
   if(s.t==='inv'){
     const own=new Set((M||[]).filter(m=>m.role==='owner').map(m=>m.id)), n=mails(s.txt).filter(x=>!own.has(x)); if(!n.length) return close_();
@@ -371,7 +385,7 @@ async function submit(next){
   if(s.t==='del'&&await write(async()=>{for(const b of D.bets.filter(b=>b.round===s.rid))await col('bets').doc(b.id).delete();await col('rounds').doc(s.rid).delete()})){S.rid=null;close_();draw()}
 }
 addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.v)});
-addEventListener('input',e=>{const s=S.sheet,t=e.target;if(!s)return;if(t.dataset.h){s.h[t.dataset.h]=t.value;hint()}if(t.id==='cap')s.cap=t.value;if(t.id==='nm')s.name=t.value;if(t.id==='inv'){s.txt=t.value;hint()}});
+addEventListener('input',e=>{const s=S.sheet,t=e.target;if(!s)return;if(t.dataset.h){s.h[t.dataset.h]=t.value;hint()}if(t.id==='cap')s.cap=t.value;if(t.id==='nm')s.name=t.value;if(t.id==='cat')s.cat=t.value;if(t.id==='inv'){s.txt=t.value;hint()}});
 addEventListener('submit',async e=>{
   e.preventDefault(); if(e.target.dataset.f==='sheet') return submit(e.submitter?.value==='next');
   const f=$('pn'), n=f.value.trim(); if(!n) return f.focus(); if(taken(n)) return toast('Der er allerede en med det navn.');
