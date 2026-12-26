@@ -1,6 +1,7 @@
 // Forbindelsen til Firebase: login, adgang og database.
-import * as fb from './vendor/firebase.js';
-import config from './firebase-config.js';
+// Tallet efter ?v= skal ændres, når filen ændres. Ellers kan en telefon blande gamle og nye filer.
+import * as fb from './vendor/firebase.js?v=2';
+import config from './firebase-config.js?v=2';
 
 const local = location.hostname === 'localhost' && new URLSearchParams(location.search).has('emulator');
 const cfg = local ? { apiKey: 'demo', authDomain: 'localhost', projectId: 'demo-hestespil', appId: 'demo' } : config;
@@ -50,6 +51,7 @@ export const db = {
 };
 
 // Kalder tilbage med null (ikke logget ind) eller { email, name, role }. role er 'owner', 'edit', 'view' eller null.
+// Afviser databasen opslaget, står fejlkoden i why.
 // Rollen følges live, så en godkendt person kommer ind uden at genindlæse siden.
 export function watchUser(f) {
   let stop = () => {};
@@ -58,11 +60,11 @@ export function watchUser(f) {
     if (!user) return f(null);
     const email = (user.email || '').toLowerCase(), name = user.displayName || '';
     let last;
-    const tell = role => { if (role !== last) { last = role; f({ email, name, role }); } };
+    const tell = (role, why) => { if (role !== last) { last = role; f({ email, name, role, why }); } };
     stop = fb.onSnapshot(fb.doc(store, 'members', email), { includeMetadataChanges: true }, m => {
       if (m.exists()) tell(['owner', 'edit'].includes(m.data().role) ? m.data().role : 'view');
       else if (!m.metadata.fromCache) tell(null);
-    }, () => tell(null));
+    }, e => { last = undefined; tell(null, e.code); });
   });
 }
 export const login = () => {

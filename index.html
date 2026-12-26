@@ -245,7 +245,7 @@ function draw(){
   const m=$('main'), g=game(); let h;
   $('nav').hidden=!me?.role||!g||!D.bets||!!err;
   if(me===false) h=`<div class="turf"><div class="w"><div class="top"><h1>Hestespil</h1></div>${lanes(null,{horse:{},pot:0})}</div></div><div class="w act"><button class="go" data-a="login">Log ind med Google</button><p class="soft">Er du ikke inviteret, kan du anmode om adgang, når du er logget ind.</p></div>`;
-  else if(me&&!me.role) h=`<div class="w empty"><h1>Ingen adgang endnu</h1><p>Du er logget ind som ${esc(me.email)}.</p>${me.asked?'<p class="note">Din anmodning er sendt. Siden åbner af sig selv, når du er godkendt.</p>':'<button class="go" data-a="ask">Anmod om adgang</button>'}<button data-a="logout">Log ud</button></div>`;
+  else if(me&&!me.role) h=`<div class="w empty"><h1>Ingen adgang endnu</h1><p>Du er logget ind som ${esc(me.email)}.</p>${me.asked?'<p class="note">Din anmodning er sendt. Siden åbner af sig selv, når du er godkendt.</p>':'<button class="go" data-a="ask">Anmod om adgang</button>'}<button data-a="logout">Log ud</button><p class="soft">${me.why?`Til ejeren: Databasen afviste opslaget (${esc(me.why)}). Tjek, at reglerne er udgivet i Firebase.`:'Til ejeren: Der er ikke et dokument i members med præcis denne mail som ID.'}</p></div>`;
   else if(err) h=`<div class="w empty"><h1>Hestespil</h1><p>${esc(err)}</p></div>`;
   else if(D.games&&!g) h=`<div class="turf"><div class="w"><div class="top"><h1>Hestespil</h1></div>${lanes(null,{horse:{},pot:0})}</div></div><div class="w act"><button class="go" data-a="newgame">Start et spil</button>${me.role!=='view'?'<label class="soft">Har du en fil med tidligere spil?<input type="file" id="imp" accept=".json,application/json" style="display:block;margin-top:8px"></label>':'<p class="soft">Der er ikke startet et spil endnu.</p>'}</div>`;
   else if(!g||!D.players||!D.rounds||!D.bets) h='<div class="w empty"><h1>Hestespil</h1><p>Henter spillet …</p></div>';
@@ -326,7 +326,7 @@ const A={
   csv(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv()],{type:'text/csv;charset=utf-8'}));a.download=game().name.replace(/[^\wæøåÆØÅ ()-]/g,'')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)},
   login(){B.login().catch(e=>{if(!/popup-closed|cancelled-popup/.test(e.code))toast(e.code==='auth/popup-blocked'?'Browseren blokerede login-vinduet. Tillad pop op-vinduer, og prøv igen.':'Login lykkedes ikke. Prøv igen.')})},
   logout(){B.logout()},
-  ask(){write(()=>B.askAccess(me.email,me.name))},
+  ask(){B.askAccess(me.email,me.name).catch(e=>toast(e.code==='permission-denied'?'Anmodningen blev afvist af databasen. Ejeren skal udgive de nye regler.':'Anmodningen blev ikke sendt. Prøv igen.'))},
   req(v){open_({t:'req',id:v,name:Q.find(q=>q.id===v).name,role:'view'})},
   reqall(){const n=Q.map(q=>q.id);write(()=>B.approve(n,'view')).then(ok=>ok&&toast(`${n.length} personer kan nu følge med`))},
   async reject(){const id=S.sheet.id;if(await write(()=>B.reject(id)))close_()},
@@ -393,7 +393,7 @@ function user(u){
   if(me.role==='owner') offM=[B.watchMembers(l=>{M=l;draw()},()=>{}),B.watchRequests(l=>{Q=l;draw()})];
   wait(); off=db.collection('games').onSnapshot(s=>{got(s);D.games=list(s);if(D.games.length||!s.metadata.fromCache){follow();draw()}else D.games=null},fail);
 }
-import('./backend.js').then(b=>{
+import('./backend.js?v=2').then(b=>{
   B=b; db=b.db;
   if(!b.configured){err='Appen mangler oplysninger om Firebase. Udfyld firebase-config.js.';return draw()}
   b.lateError(()=>toast('En ændring blev afvist af databasen. Tjek runden.')); b.watchUser(user);
