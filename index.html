@@ -277,7 +277,7 @@ function last(){
   return t?`Sidste backup fra denne telefon: ${new Date(t).toLocaleDateString('da-DK',{day:'numeric',month:'long',year:'numeric'})}.`:'Der er ikke taget backup fra denne telefon endnu.';
 }
 async function backupFile(){
-  const d=await B.exportGames(), t=new Date(), p=n=>String(n).padStart(2,'0');
+  const d=await B.exportAll(), t=new Date(), p=n=>String(n).padStart(2,'0');
   return {n:d.games.length,text:JSON.stringify(d,null,1),name:`hestespil-backup-${t.getFullYear()}-${p(t.getMonth()+1)}-${p(t.getDate())}-${p(t.getHours())}${p(t.getMinutes())}.spil.json`};
 }
 function done(t){try{localStorage.setItem('backup',Date.now())}catch{}draw();toast(t)}
@@ -349,8 +349,8 @@ function sheet(){
   if(s.t==='player') h=`<h2>Ret spiller</h2><label>Navn<input type="text" id="nm" value="${esc(s.name)}" maxlength="40" autocomplete="off"></label><p id="hint" class="bad"></p>${foot('Gem')}<button type="button" class="ghost bad" data-a="delplayer">Fjern spilleren</button>`;
   if(s.t==='game') h=`<h2>Nyt spil</h2><label>Navn<input type="text" id="nm" value="${esc(s.name)}" maxlength="60" autocomplete="off"></label>${catField(s)}${D.players?.length?`<div class="two"><button type="button" data-a="who" data-v="" aria-pressed="${!s.copy}">Nye spillere</button><button type="button" data-a="who" data-v="1" aria-pressed="${!!s.copy}">Samme ${D.players.length} spillere</button></div><p class="soft">Det gamle spil bliver gemt og kan åbnes under Spillere.</p>`:''}<p id="hint" class="bad"></p>${foot('Start')}`;
   if(s.t==='rest'){
-    const has=g=>D.games.some(o=>o.id===g.id), old=s.d.games.filter(has), nw=s.d.games.filter(g=>!has(g)), names=a=>a.map(g=>esc(g.name)).join(', ');
-    h=`<h2>Gendan fra backup?</h2>${s.d.saved?`<p>Backuppen er fra ${esc(new Date(s.d.saved).toLocaleString('da-DK',{dateStyle:'long',timeStyle:'short'}))}.</p>`:''}${old.length?`<p><b>Bliver erstattet:</b> ${names(old)}. Det, der er ændret siden backuppen, går tabt.</p>`:''}${nw.length?`<p><b>Bliver tilføjet:</b> ${names(nw)}.</p>`:''}<p class="soft">Andre spil bliver ikke ændret.</p>${foot('Gendan')}`;
+    const has=g=>D.games.some(o=>o.id===g.id), old=s.d.games.filter(has), nw=s.d.games.filter(g=>!has(g)), ms=lost(s.d), names=a=>a.map(g=>esc(g.name)).join(', ');
+    h=`<h2>Gendan fra backup?</h2>${s.d.saved?`<p>Backuppen er fra ${esc(new Date(s.d.saved).toLocaleString('da-DK',{dateStyle:'long',timeStyle:'short'}))}.</p>`:''}${old.length?`<p><b>Bliver erstattet:</b> ${names(old)}. Det, der er ændret siden backuppen, går tabt.</p>`:''}${nw.length?`<p><b>Bliver tilføjet:</b> ${names(nw)}.</p>`:''}<p class="soft">Andre spil bliver ikke ændret.</p>${ms.length?`<div class="two"><button type="button" data-a="mem" data-v="" aria-pressed="${!s.mem}">Kun spil</button><button type="button" data-a="mem" data-v="1" aria-pressed="${!!s.mem}">Også adgange</button></div>${s.mem?`<div><p><b>Får adgang som i backuppen:</b></p>${ms.map(m=>`<p style="overflow-wrap:anywhere">${esc(m.id)} <span class="soft">${m.now?`${ROLE[m.now]||'Kan se'} → `:''}${ROLE[m.role]}</span></p>`).join('')}</div><p class="soft">Tjek, at du ikke selv har fjernet nogen af dem.</p>`:`<p class="soft">${ms.length===1?'1 adgang':`${ms.length} adgange`} i backuppen mangler eller er ændret siden.</p>`}`:''}${foot('Gendan')}`;
   }
   if(s.t==='gedit') h=`<h2>Ret spillet</h2><label>Navn<input type="text" id="nm" value="${esc(s.name)}" maxlength="60" autocomplete="off"></label>${catField(s)}<p id="hint" class="bad"></p>${foot('Gem')}`;
   if(s.t==='inv') h=`<h2>Invitér</h2><label>Google-mails<textarea id="inv" rows="6" placeholder="Én pr. linje eller adskilt med komma" autocapitalize="off" autocorrect="off" spellcheck="false">${esc(s.txt)}</textarea></label><div class="two"><button type="button" data-a="invrole" data-v="view" aria-pressed="${s.role==='view'}">Kan se</button><button type="button" data-a="invrole" data-v="edit" aria-pressed="${s.role==='edit'}">Kan taste</button></div><p id="hint" class="soft"></p>${foot('Giv adgang')}`;
@@ -398,6 +398,7 @@ const A={
   req(v){open_({t:'req',id:v,name:Q.find(q=>q.id===v).name,role:'view'})},
   reqall(){const n=Q.map(q=>q.id);write(()=>B.approve(n,'view')).then(ok=>ok&&toast(`${n.length} personer kan nu følge med`))},
   async reject(){const id=S.sheet.id;if(await write(()=>B.reject(id)))close_()},
+  mem(v){S.sheet.mem=!!v;sheet()},
   invite(){open_({t:'inv',txt:'',role:'view'})}, invrole(v){S.sheet.role=v;sheet()},
   member(v){open_({t:'mem',id:v,role:M.find(m=>m.id===v).role==='edit'?'edit':'view'})},
   async kick(){const id=S.sheet.id;if(await write(()=>B.removeMember(id))){close_();toast('Adgangen er fjernet')}},
@@ -427,7 +428,7 @@ async function submit(next){
   }
   if(s.t==='win'&&s.w.length&&await write(()=>col('rounds').doc(s.rid).update({winner:s.w[0],winners:s.w,none:s.none}))){close_();$('main').scrollTop=0}
   if(s.t==='player'){const n=s.name.trim();if(!n)return say('Skriv et navn.');if(taken(n,s.pid))return say('Der er allerede en med det navn.');if(await write(()=>col('players').doc(s.pid).update({name:n}))){close_()}}
-  if(s.t==='rest'&&!busy){busy=true;const ok=await restore(s.d);busy=false;if(ok)close_()}
+  if(s.t==='rest'&&!busy){busy=true;const ok=await restore(s.d,s.mem?lost(s.d):[]);busy=false;if(ok)close_()}
   if(s.t==='gedit'){const n=s.name.trim();if(!n)return say('Skriv et navn.');if(await write(()=>db.doc('games/'+s.gid).update({name:n,cat:catOf(s.cat)})))close_()}
   if(s.t==='game'){
     const n=s.name.trim(); if(!n) return say('Skriv et navn.');
@@ -449,18 +450,27 @@ addEventListener('submit',async e=>{
   const f=$('pn'), n=f.value.trim(); if(!n) return f.focus(); if(taken(n)) return toast('Der er allerede en med det navn.');
   if(await write(()=>col('players').doc().set({name:n,at:Date.now()}))){$('pn').value='';$('pn').focus()}
 });
-$('dlg').addEventListener('close',()=>{S.sheet=null});
+// Browseren melder først lukningen lidt senere. Da kan en ny dialog allerede være åben.
+$('dlg').addEventListener('close',()=>{if(!$('dlg').open)S.sheet=null});
 
-async function restore(file){
-  try{await B.importGames(file);toast('Spillene er hentet ind');return true}
-  catch{toast('Spillene blev ikke hentet helt ind. Tjek forbindelsen, og prøv igen.');return false}
+// Adgange fra backuppen, der mangler nu eller har en anden rolle. Ejere sættes kun i Firebase.
+function lost(d){
+  if(me.role!=='owner'||!M||!Array.isArray(d.members)) return [];
+  return d.members.filter(m=>['view','edit'].includes(m?.role)&&typeof m.id==='string'&&mails(m.id)[0]===m.id).map(m=>({id:m.id,role:m.role,now:M.find(o=>o.id===m.id)?.role})).filter(m=>m.now!=='owner'&&m.now!==m.role);
+}
+async function restore(file,ms=[]){
+  try{
+    await B.importGames(file);
+    for(const r of ['view','edit']){const ids=ms.filter(m=>m.role===r).map(m=>m.id);if(ids.length)await B.approve(ids,r)}
+    toast(ms.length?'Spil og adgange er gendannet':'Spillene er hentet ind');return true;
+  }catch{toast(ms.length?'Ikke alt blev gendannet. Tjek forbindelsen, og prøv igen.':'Spillene blev ikke hentet helt ind. Tjek forbindelsen, og prøv igen.');return false}
 }
 addEventListener('change',async e=>{
   if(e.target.id!=='imp'||!e.target.files[0]) return;
   let d;try{d=JSON.parse(await e.target.files[0].text())}catch{}
   e.target.value='';
   if(!B.validBackup(d)) return toast('Filen kan ikke læses som en backup.');
-  D.games.length?open_({t:'rest',d}):restore(d);
+  D.games.length||lost(d).length?open_({t:'rest',d,mem:false}):restore(d);
 });
 let off=null;
 function user(u){
@@ -472,7 +482,7 @@ function user(u){
   if(me.role==='owner') offM=[B.watchMembers(l=>{M=l;draw()},()=>{}),B.watchRequests(l=>{Q=l;draw()})];
   wait(); off=db.collection('games').onSnapshot(s=>{got(s);D.games=list(s);if(D.games.length||!s.metadata.fromCache){follow();draw()}else D.games=null},fail);
 }
-import('./backend.js?v=3').then(b=>{
+import('./backend.js?v=4').then(b=>{
   B=b; db=b.db;
   if(!b.configured){err='Appen mangler oplysninger om Firebase. Udfyld firebase-config.js.';return draw()}
   b.lateError(()=>toast('En ændring blev afvist af databasen. Tjek runden.')); b.watchUser(user);

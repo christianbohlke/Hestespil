@@ -32,7 +32,7 @@ Har du en `.spil.json`-fil med gamle spil, kan du vælge den på forsiden, før 
 Fanen **Oversigt** viser alle gennemførte spil, delt op efter kategori.
 
 ### 5. Backup
-Under **Spillere > Backup** kan ejeren gemme alle spil i Google Drev med ét tryk eller hente dem som en fil og gendanne fra den samme sted. Knappen til Drev kræver, at [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) er slået til i Firebase-projektet. Appen får kun adgang til de filer, den selv laver. Den opretter mappen *Hestespil backup*, som man gerne må flytte og omdøbe. Et spil i filen bliver præcis, som det var, da backuppen blev taget. Spil, der ikke er med i filen, bliver ikke ændret. Hent en ny backup efter hvert spil, og gem den uden for GitHub.
+Under **Spillere > Backup** kan ejeren gemme alle spil i Google Drev med ét tryk eller hente dem som en fil og gendanne fra den samme sted. Knappen til Drev kræver, at [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) er slået til i Firebase-projektet. Appen får kun adgang til de filer, den selv laver. Den opretter mappen *Hestespil backup*, som man gerne må flytte og omdøbe. Et spil i filen bliver præcis, som det var, da backuppen blev taget. Spil, der ikke er med i filen, bliver ikke ændret. Listen over adgange er også med. Når du gendanner, vælger du selv, om de adgange, der mangler eller er ændret, skal gendannes. Ejerrollen sættes altid i Firebase. Filen indeholder alles mails, så del den ikke. Hent en ny backup efter hvert spil, og gem den uden for GitHub.
 
 ## Filer
 

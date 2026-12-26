@@ -104,6 +104,11 @@ export async function exportGames() {
   await Promise.all(games.flatMap(g => KINDS.map(async k => { g[k] = await rows(`games/${g.id}/${k}`); })));
   return { app: 'hestespil', saved: new Date().toISOString(), games };
 }
+// Adgangene er med i backuppen, men kun ejeren kan læse dem. Oversigten bruger exportGames uden dem.
+export async function exportAll() {
+  const [d, members] = await Promise.all([exportGames(), rows('members')]);
+  return { ...d, members: members.map(m => ({ id: m.id, role: m.role })) };
+}
 // Google Drev. Rettigheden drive.file giver kun appen adgang til filer, den selv har lavet.
 let token = null;
 export async function driveLogin() {
