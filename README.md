@@ -1,0 +1,41 @@
+# Hestespil
+
+App til at holde styr på indsatser, odds og udbetaling i et hestespil med seks heste. Siden ligger på GitHub Pages, og spillene ligger i Firebase (Cloud Firestore). Der er ingen server og intet, der skal bygges.
+
+## Opsætning
+
+### 1. Firebase
+1. Opret et projekt på [console.firebase.google.com](https://console.firebase.google.com). Gratisplanen Spark er nok, og Google Analytics er ikke nødvendigt.
+2. **Authentication**: Kom i gang, vælg **Google** som loginmetode, og slå den til.
+3. **Authentication > Settings > Authorized domains**: Tilføj `christianbohlke.github.io`.
+4. **Firestore Database**: Opret databasen i **production mode**, og vælg en placering i Europa. Placeringen kan ikke ændres senere.
+5. **Firestore > Rules**: Erstat indholdet med [firestore.rules](firestore.rules), og tryk Publish.
+6. **Project settings > Your apps**: Webappens `apiKey`, `authDomain`, `projectId` og `appId` står i [firebase-config.js](firebase-config.js). Skifter du projekt, skal de skiftes her.
+
+Værdierne i `firebase-config.js` er ikke hemmelige og må gerne ligge på GitHub. Det er `firestore.rules`, der beskytter spillene.
+
+### 2. Giv adgang
+Opret samlingen `members` i Firestore med ét dokument pr. person:
+
+- **Document ID**: personens Google-mail med små bogstaver
+- **Felt** `role` (string): `edit` for at taste, `view` for kun at følge med
+
+Start med dig selv og `edit`. Uden et dokument her kan ingen se noget, heller ikke ejeren.
+
+### 3. GitHub Pages
+**Settings > Pages**: Vælg *Deploy from a branch*, `main` og `/ (root)`. Siden kommer på `https://christianbohlke.github.io/Hestespil/`. På GitHubs gratisplan skal repoet være offentligt.
+
+### 4. Tidligere spil
+Har du en `.spil.json`-fil med gamle spil, kan du vælge den på forsiden, før det første spil er startet. **Læg aldrig filen på GitHub**, for den indeholder navne og indsatser. `.gitignore` springer den over.
+
+## Filer
+
+| Fil | Indhold |
+|---|---|
+| `index.html` | Hele appen: visning, regler og udregning |
+| `backend.js` | Login, adgang og database |
+| `firebase-config.js` | Oplysninger om dit Firebase-projekt |
+| `firestore.rules` | Hvem der må se og ændre hvad |
+| `vendor/firebase.js` | Firebase SDK 13.5.1, bygget med `npm install && npm run vendor` |
+
+Beløb gemmes i hele øre.

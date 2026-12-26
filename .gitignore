@@ -1,0 +1,6 @@
+node_modules/
+*.log
+.firebase/
+.firebaserc
+# Spildata med navne må ikke lægges på GitHub
+*.spil.json

@@ -1,0 +1,24 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Hvem der må hvad, står i samlingen "members": dokumentets id er e-mailen med små bogstaver,
+    // og feltet role er "edit" (må taste) eller "view" (må kun se).
+    function email() { return request.auth.token.email.lower(); }
+    function verified() { return request.auth != null && request.auth.token.email_verified == true; }
+    function member() { return verified() && exists(/databases/$(database)/documents/members/$(email())); }
+    function editor() { return member() && get(/databases/$(database)/documents/members/$(email())).data.role == 'edit'; }
+
+    match /members/{id} {
+      allow get: if verified() && id == email();
+      // Medlemmer oprettes kun i Firebase Console.
+    }
+    match /games/{game} {
+      allow read: if member();
+      allow write: if editor();
+      match /{kind}/{id} {
+        allow read: if member();
+        allow write: if editor() && kind in ['players', 'rounds', 'bets'];
+      }
+    }
+  }
+}
