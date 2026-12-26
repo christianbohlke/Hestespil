@@ -21,7 +21,7 @@ Opret dig selv som ejer én gang i Firestore:
 - **Document ID**: din Google-mail med små bogstaver
 - **Felt** `role` (string): `owner`
 
-Resten inviterer du i appen under **Spillere > Adgang**, hvor du kan indsætte mange mails på én gang og vælge, om de kan se eller taste. Appen sender ikke mails ud, så send selv linket. En ejer kan kun tilføjes eller fjernes i Firebase Console.
+Send linket til resten. De logger ind og trykker **Anmod om adgang**, og du godkender dem i appen under **Spillere**. Du kan også invitere på forhånd under **Spillere > Adgang**, hvor du kan indsætte mange mails på én gang og vælge, om de kan se eller taste. Appen sender ingen mails. En ejer kan kun tilføjes eller fjernes i Firebase Console.
 
 ### 3. GitHub Pages
 **Settings > Pages**: Vælg *Deploy from a branch*, `main` og `/ (root)`. Siden kommer på `https://christianbohlke.github.io/Hestespil/`. På GitHubs gratisplan skal repoet være offentligt.

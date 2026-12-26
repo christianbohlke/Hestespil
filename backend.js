@@ -49,21 +49,20 @@ export const db = {
   }
 };
 
-// Kalder tilbage med null (ikke logget ind) eller { email, role }. role er 'owner', 'edit', 'view' eller null.
+// Kalder tilbage med null (ikke logget ind) eller { email, name, role }. role er 'owner', 'edit', 'view' eller null.
+// Rollen følges live, så en godkendt person kommer ind uden at genindlæse siden.
 export function watchUser(f) {
-  fb.onAuthStateChanged(auth, async user => {
+  let stop = () => {};
+  fb.onAuthStateChanged(auth, user => {
+    stop(); stop = () => {};
     if (!user) return f(null);
-    const email = (user.email || '').toLowerCase(), key = 'rolle:' + user.uid;
-    let role = null;
-    try {
-      const m = await fb.getDocFromServer(fb.doc(store, 'members', email));
-      role = m.exists() ? (['owner', 'edit'].includes(m.data().role) ? m.data().role : 'view') : null;
-      try { role ? localStorage.setItem(key, role) : localStorage.removeItem(key); } catch {}
-    } catch (e) {
-      // Uden net bruges den senest kendte rolle. Databasens regler afgør stadig, hvad der kan gemmes.
-      if (e.code !== 'permission-denied') try { role = localStorage.getItem(key); } catch {}
-    }
-    f({ email, role });
+    const email = (user.email || '').toLowerCase(), name = user.displayName || '';
+    let last;
+    const tell = role => { if (role !== last) { last = role; f({ email, name, role }); } };
+    stop = fb.onSnapshot(fb.doc(store, 'members', email), { includeMetadataChanges: true }, m => {
+      if (m.exists()) tell(['owner', 'edit'].includes(m.data().role) ? m.data().role : 'view');
+      else if (!m.metadata.fromCache) tell(null);
+    }, () => tell(null));
   });
 }
 export const login = () => {
@@ -82,6 +81,17 @@ export function setMembers(emails, role) {
   for (const e of emails) b.set(fb.doc(store, 'members', e), { role });
   return settle(b.commit());
 }
+// Anmodninger om adgang: ét dokument pr. person, som ejeren godkender eller afviser.
+export const askAccess = (email, name) => settle(fb.setDoc(fb.doc(store, 'requests', email), { name: name.slice(0, 80), at: Date.now() }));
+export const watchAsked = (email, next) => fb.onSnapshot(fb.doc(store, 'requests', email), s => next(s.exists()), () => {});
+export const watchRequests = next => fb.onSnapshot(fb.collection(store, 'requests'),
+  s => next(s.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => a.at - b.at)), () => {});
+export function approve(emails, role) {
+  const b = fb.writeBatch(store);
+  for (const e of emails) { b.set(fb.doc(store, 'members', e), { role }); b.delete(fb.doc(store, 'requests', e)); }
+  return settle(b.commit());
+}
+export const reject = email => settle(fb.deleteDoc(fb.doc(store, 'requests', email)));
 export const removeMember = email => settle(fb.deleteDoc(fb.doc(store, 'members', email)));
 
 // Flytter spil fra en fil (se README). Id'erne bevares, så det er ufarligt at gentage.

@@ -149,7 +149,7 @@ const kr=o=>(o/100).toLocaleString('da-DK',{minimumFractionDigits:o%100?2:0,maxi
 const inp=o=>o?String(o/100).replace('.',','):'';
 const COL=['','#e23b35','#ffffff','#2f6fe0','#f8cf2c','#17191c','#ff94bd'], INK=['','#fff','#14201a','#fff','#14201a','#fff','#14201a'];
 const no=h=>`<span class="no" style="background:${COL[h]};color:${INK[h]}">${h}</span>`;
-let B=null, me=null, M=null, offM=null, db=null, S={tab:'runde',gid:null,rid:null,sheet:null}, D={games:null,players:null,rounds:null,bets:null}, subs=[], subGid=null, err='', busy=false, slow=null;
+let B=null, me=null, M=null, Q=null, offM=[], db=null, S={tab:'runde',gid:null,rid:null,sheet:null}, D={games:null,players:null,rounds:null,bets:null}, subs=[], subGid=null, err='', busy=false, slow=null;
 
 const by=(a,b)=>(a.at-b.at)||(a.id<b.id?-1:1);
 const game=()=>D.games?.find(g=>g.id===S.gid)||D.games?.at(-1);
@@ -237,14 +237,15 @@ const badMails=t=>t.split(/[\s,;]+/).filter(x=>x.includes('@')&&!mails(x).length
 const ROLE={owner:'Ejer',edit:'Kan taste',view:'Kan se'};
 function access(){
   if(me.role!=='owner') return '';
-  return `<div class="sec"><div class="hd"><h2>Adgang</h2><button data-a="link">Kopiér link</button></div>${(M||[]).map(m=>m.role==='owner'?`<div class="row"><span class="nm">${esc(m.id)}</span><span class="soft">Ejer</span></div>`:`<button class="row" data-a="member" data-v="${esc(m.id)}"><span class="nm">${esc(m.id)}</span><span class="soft">${ROLE[m.role]||'Kan se'}</span></button>`).join('')}<div class="act"><button class="go" data-a="invite">Invitér flere</button></div></div>`;
+  const rq=Q?.length?`<div class="sec"><h2>Vil gerne være med</h2>${Q.map(q=>`<button class="row" data-a="req" data-v="${esc(q.id)}"><span class="nm">${esc(q.name||q.id)}<small>${esc(q.id)}</small></span><span class="soft">Svar</span></button>`).join('')}${Q.length>1?`<div class="act"><button data-a="reqall">Lad alle ${Q.length} følge med</button></div>`:''}</div>`:'';
+  return rq+`<div class="sec"><div class="hd"><h2>Adgang</h2><button data-a="link">Kopiér link</button></div>${(M||[]).map(m=>m.role==='owner'?`<div class="row"><span class="nm">${esc(m.id)}</span><span class="soft">Ejer</span></div>`:`<button class="row" data-a="member" data-v="${esc(m.id)}"><span class="nm">${esc(m.id)}</span><span class="soft">${ROLE[m.role]||'Kan se'}</span></button>`).join('')}<div class="act"><button class="go" data-a="invite">Invitér flere</button></div></div>`;
 }
 let shown='';
 function draw(){
   const m=$('main'), g=game(); let h;
   $('nav').hidden=!me?.role||!g||!D.bets||!!err;
-  if(me===false) h=`<div class="turf"><div class="w"><div class="top"><h1>Hestespil</h1></div>${lanes(null,{horse:{},pot:0})}</div></div><div class="w act"><button class="go" data-a="login">Log ind med Google</button><p class="soft">Kun inviterede kan se spillene.</p></div>`;
-  else if(me&&!me.role) h=`<div class="w empty"><h1>Ingen adgang endnu</h1><p>Du er logget ind som ${esc(me.email)}, men er ikke inviteret. Bed den, der styrer spillet, om at tilføje dig.</p><button data-a="logout">Log ud</button></div>`;
+  if(me===false) h=`<div class="turf"><div class="w"><div class="top"><h1>Hestespil</h1></div>${lanes(null,{horse:{},pot:0})}</div></div><div class="w act"><button class="go" data-a="login">Log ind med Google</button><p class="soft">Er du ikke inviteret, kan du anmode om adgang, når du er logget ind.</p></div>`;
+  else if(me&&!me.role) h=`<div class="w empty"><h1>Ingen adgang endnu</h1><p>Du er logget ind som ${esc(me.email)}.</p>${me.asked?'<p class="note">Din anmodning er sendt. Siden åbner af sig selv, når du er godkendt.</p>':'<button class="go" data-a="ask">Anmod om adgang</button>'}<button data-a="logout">Log ud</button></div>`;
   else if(err) h=`<div class="w empty"><h1>Hestespil</h1><p>${esc(err)}</p></div>`;
   else if(D.games&&!g) h=`<div class="turf"><div class="w"><div class="top"><h1>Hestespil</h1></div>${lanes(null,{horse:{},pot:0})}</div></div><div class="w act"><button class="go" data-a="newgame">Start et spil</button>${me.role!=='view'?'<label class="soft">Har du en fil med tidligere spil?<input type="file" id="imp" accept=".json,application/json" style="display:block;margin-top:8px"></label>':'<p class="soft">Der er ikke startet et spil endnu.</p>'}</div>`;
   else if(!g||!D.players||!D.rounds||!D.bets) h='<div class="w empty"><h1>Hestespil</h1><p>Henter spillet …</p></div>';
@@ -255,7 +256,7 @@ function draw(){
     if($('pn')){if(v)$('pn').value=v;if(foc)$('pn').focus()}
     const n=m.querySelector('.rs');if(n){n.scrollLeft=rs??0;const a=n.querySelector('[aria-pressed=true]');if(a&&(a.offsetLeft+a.offsetWidth>n.offsetLeft+n.scrollLeft+n.clientWidth||a.offsetLeft-n.offsetLeft<n.scrollLeft))n.scrollLeft=a.offsetLeft-n.offsetLeft}
   }
-  $('nav').innerHTML=[['runde','Runde'],['stilling','Stilling'],['spillere','Spillere']].map(([k,t])=>`<button data-a="tab" data-v="${k}" ${S.tab===k?'aria-current="page"':''}>${t}</button>`).join('');
+  $('nav').innerHTML=[['runde','Runde'],['stilling','Stilling'],['spillere',Q?.length?`Spillere (${Q.length})`:'Spillere']].map(([k,t])=>`<button data-a="tab" data-v="${k}" ${S.tab===k?'aria-current="page"':''}>${t}</button>`).join('');
   if(S.sheet&&!$('dlg').open&&D.games&&(D.bets||S.sheet.t==='game')) sheet();
 }
 
@@ -301,6 +302,7 @@ function sheet(){
   if(s.t==='player') h=`<h2>Ret spiller</h2><label>Navn<input type="text" id="nm" value="${esc(s.name)}" maxlength="40" autocomplete="off"></label><p id="hint" class="bad"></p>${foot('Gem')}<button type="button" class="ghost bad" data-a="delplayer">Fjern spilleren</button>`;
   if(s.t==='game') h=`<h2>Nyt spil</h2><label>Navn<input type="text" id="nm" value="${esc(s.name)}" maxlength="60" autocomplete="off"></label>${D.players?.length?`<div class="two"><button type="button" data-a="who" data-v="" aria-pressed="${!s.copy}">Nye spillere</button><button type="button" data-a="who" data-v="1" aria-pressed="${!!s.copy}">Samme ${D.players.length} spillere</button></div><p class="soft">Det gamle spil bliver gemt og kan åbnes under Spillere.</p>`:''}<p id="hint" class="bad"></p>${foot('Start')}`;
   if(s.t==='inv') h=`<h2>Invitér</h2><label>Google-mails<textarea id="inv" rows="6" placeholder="Én pr. linje eller adskilt med komma" autocapitalize="off" autocorrect="off" spellcheck="false">${esc(s.txt)}</textarea></label><div class="two"><button type="button" data-a="invrole" data-v="view" aria-pressed="${s.role==='view'}">Kan se</button><button type="button" data-a="invrole" data-v="edit" aria-pressed="${s.role==='edit'}">Kan taste</button></div><p id="hint" class="soft"></p>${foot('Giv adgang')}`;
+  if(s.t==='req') h=`<h2 style="overflow-wrap:anywhere">${esc(s.name||s.id)}</h2><p class="soft" style="overflow-wrap:anywhere">${esc(s.id)}</p><div class="two"><button type="button" data-a="invrole" data-v="view" aria-pressed="${s.role==='view'}">Kan se</button><button type="button" data-a="invrole" data-v="edit" aria-pressed="${s.role==='edit'}">Kan taste</button></div>${foot('Godkend')}<button type="button" class="ghost bad" data-a="reject">Afvis</button>`;
   if(s.t==='mem') h=`<h2 style="overflow-wrap:anywhere">${esc(s.id)}</h2><div class="two"><button type="button" data-a="invrole" data-v="view" aria-pressed="${s.role==='view'}">Kan se</button><button type="button" data-a="invrole" data-v="edit" aria-pressed="${s.role==='edit'}">Kan taste</button></div>${foot('Gem')}<button type="button" class="ghost bad" data-a="kick">Fjern adgangen</button>`;
   if(s.t==='del') h=`<h2>Slet ${esc(rno(r))}?</h2><p>Rundens indsatser og resultat bliver slettet. Det kan ikke fortrydes.</p>${foot('Slet')}`;
   d.innerHTML=`<form data-f="sheet">${h}</form>`; if(!d.open) d.showModal(); hint();
@@ -324,6 +326,10 @@ const A={
   csv(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv()],{type:'text/csv;charset=utf-8'}));a.download=game().name.replace(/[^\wæøåÆØÅ ()-]/g,'')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)},
   login(){B.login().catch(e=>{if(!/popup-closed|cancelled-popup/.test(e.code))toast(e.code==='auth/popup-blocked'?'Browseren blokerede login-vinduet. Tillad pop op-vinduer, og prøv igen.':'Login lykkedes ikke. Prøv igen.')})},
   logout(){B.logout()},
+  ask(){write(()=>B.askAccess(me.email,me.name))},
+  req(v){open_({t:'req',id:v,name:Q.find(q=>q.id===v).name,role:'view'})},
+  reqall(){const n=Q.map(q=>q.id);write(()=>B.approve(n,'view')).then(ok=>ok&&toast(`${n.length} personer kan nu følge med`))},
+  async reject(){const id=S.sheet.id;if(await write(()=>B.reject(id)))close_()},
   invite(){open_({t:'inv',txt:'',role:'view'})}, invrole(v){S.sheet.role=v;sheet()},
   member(v){open_({t:'mem',id:v,role:M.find(m=>m.id===v).role==='edit'?'edit':'view'})},
   async kick(){const id=S.sheet.id;if(await write(()=>B.removeMember(id))){close_();toast('Adgangen er fjernet')}},
@@ -360,6 +366,7 @@ async function submit(next){
     const own=new Set((M||[]).filter(m=>m.role==='owner').map(m=>m.id)), n=mails(s.txt).filter(x=>!own.has(x)); if(!n.length) return close_();
     if(await write(()=>B.setMembers(n,s.role))){close_();toast(`${n.length} ${n.length===1?'person har':'personer har'} fået adgang. Send dem linket.`)}
   }
+  if(s.t==='req'&&await write(()=>B.approve([s.id],s.role))){close_();toast('Adgangen er givet')}
   if(s.t==='mem'&&await write(()=>B.setMembers([s.id],s.role))) close_();
   if(s.t==='del'&&await write(async()=>{for(const b of D.bets.filter(b=>b.round===s.rid))await col('bets').doc(b.id).delete();await col('rounds').doc(s.rid).delete()})){S.rid=null;close_();draw()}
 }
@@ -378,11 +385,12 @@ addEventListener('change',async e=>{
 });
 let off=null;
 function user(u){
-  off?.(); off=null; offM?.(); offM=null; M=null; subs.forEach(f=>f()); subs=[]; subGid=null; clearTimeout(slow);
+  off?.(); off=null; offM.forEach(f=>f()); offM=[]; M=Q=null; subs.forEach(f=>f()); subs=[]; subGid=null; clearTimeout(slow);
   D={games:null,players:null,rounds:null,bets:null}; err=''; if(S.sheet)close_();
   me=u||false; document.body.classList.toggle('ro',me.role==='view'); draw();
+  if(me&&!me.role) offM=[B.watchAsked(me.email,v=>{me.asked=v;draw()})];
   if(!me.role) return;
-  if(me.role==='owner') offM=B.watchMembers(l=>{M=l;draw()},()=>{});
+  if(me.role==='owner') offM=[B.watchMembers(l=>{M=l;draw()},()=>{}),B.watchRequests(l=>{Q=l;draw()})];
   wait(); off=db.collection('games').onSnapshot(s=>{got(s);D.games=list(s);if(D.games.length||!s.metadata.fromCache){follow();draw()}else D.games=null},fail);
 }
 import('./backend.js').then(b=>{
