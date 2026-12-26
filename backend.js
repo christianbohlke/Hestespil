@@ -49,7 +49,7 @@ export const db = {
   }
 };
 
-// Kalder tilbage med null (ikke logget ind) eller { email, role }. role er 'edit', 'view' eller null.
+// Kalder tilbage med null (ikke logget ind) eller { email, role }. role er 'owner', 'edit', 'view' eller null.
 export function watchUser(f) {
   fb.onAuthStateChanged(auth, async user => {
     if (!user) return f(null);
@@ -57,7 +57,7 @@ export function watchUser(f) {
     let role = null;
     try {
       const m = await fb.getDocFromServer(fb.doc(store, 'members', email));
-      role = m.exists() ? (m.data().role === 'edit' ? 'edit' : 'view') : null;
+      role = m.exists() ? (['owner', 'edit'].includes(m.data().role) ? m.data().role : 'view') : null;
       try { role ? localStorage.setItem(key, role) : localStorage.removeItem(key); } catch {}
     } catch (e) {
       // Uden net bruges den senest kendte rolle. Databasens regler afgør stadig, hvad der kan gemmes.
@@ -72,6 +72,17 @@ export const login = () => {
   return fb.signInWithPopup(auth, p);
 };
 export const logout = () => fb.signOut(auth);
+
+// Adgangslisten. Reglerne tillader kun ejeren at læse og ændre den.
+const rank = { owner: 0, edit: 1, view: 2 };
+export const watchMembers = (next, error) => fb.onSnapshot(fb.collection(store, 'members'),
+  s => next(s.docs.map(d => ({ id: d.id, role: d.data().role })).sort((a, b) => (rank[a.role] ?? 3) - (rank[b.role] ?? 3) || a.id.localeCompare(b.id))), error);
+export function setMembers(emails, role) {
+  const b = fb.writeBatch(store);
+  for (const e of emails) b.set(fb.doc(store, 'members', e), { role });
+  return settle(b.commit());
+}
+export const removeMember = email => settle(fb.deleteDoc(fb.doc(store, 'members', email)));
 
 // Flytter spil fra en fil (se README). Id'erne bevares, så det er ufarligt at gentage.
 export async function importGames(file) {

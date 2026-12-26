@@ -15,12 +15,13 @@ App til at holde styr på indsatser, odds og udbetaling i et hestespil med seks 
 Værdierne i `firebase-config.js` er ikke hemmelige og må gerne ligge på GitHub. Det er `firestore.rules`, der beskytter spillene.
 
 ### 2. Giv adgang
-Opret samlingen `members` i Firestore med ét dokument pr. person:
+Opret dig selv som ejer én gang i Firestore:
 
-- **Document ID**: personens Google-mail med små bogstaver
-- **Felt** `role` (string): `edit` for at taste, `view` for kun at følge med
+- **Samling**: `members`
+- **Document ID**: din Google-mail med små bogstaver
+- **Felt** `role` (string): `owner`
 
-Start med dig selv og `edit`. Uden et dokument her kan ingen se noget, heller ikke ejeren.
+Resten inviterer du i appen under **Spillere > Adgang**, hvor du kan indsætte mange mails på én gang og vælge, om de kan se eller taste. Appen sender ikke mails ud, så send selv linket. En ejer kan kun tilføjes eller fjernes i Firebase Console.
 
 ### 3. GitHub Pages
 **Settings > Pages**: Vælg *Deploy from a branch*, `main` og `/ (root)`. Siden kommer på `https://christianbohlke.github.io/Hestespil/`. På GitHubs gratisplan skal repoet være offentligt.
